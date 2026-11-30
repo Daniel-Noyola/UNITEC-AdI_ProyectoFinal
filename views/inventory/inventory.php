@@ -2,7 +2,8 @@
 require_once __DIR__ . '/../../helpers/auth.php';
 require_once __DIR__ . '/../../helpers/funciones.php';
 require_once __DIR__ . '/../../helpers/layout.php';
-require_once __DIR__ . '/../../db/ingredientes/acciones.php';
+require_once __DIR__ . '/../../db/ingredientes/consultas.php';
+require_once __DIR__ . '/../../db/ingredientes/gestion.php';
 
 requireAdmin();
 

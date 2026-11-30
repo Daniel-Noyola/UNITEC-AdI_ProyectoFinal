@@ -2,9 +2,11 @@
 require_once __DIR__ . '/../../helpers/auth.php';
 require_once __DIR__ . '/../../helpers/funciones.php';
 require_once __DIR__ . '/../../helpers/layout.php';
-require_once __DIR__ . '/../../db/platillos/acciones.php';
-require_once __DIR__ . '/../../db/ingredientes/acciones.php';
-require_once __DIR__ . '/../../db/recetas/acciones.php';
+require_once __DIR__ . '/../../db/platillos/consultas.php';
+require_once __DIR__ . '/../../db/platillos/gestion.php';
+require_once __DIR__ . '/../../db/ingredientes/consultas.php';
+require_once __DIR__ . '/../../db/recetas/consultas.php';
+require_once __DIR__ . '/../../db/recetas/gestion.php';
 
 requireAdmin();
 
@@ -54,6 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $activeDishId    = !empty($_GET['dish_id']) ? (int)$_GET['dish_id'] : null;
 $allDishes       = getDishes(false);
 $ingredientsList = getIngredients();
+$recipeCounts    = getRecipeCountsByDish();
 
 renderHeader('Catálogo de Platillos y Recetas', 'dishes');
 ?>
@@ -99,10 +102,10 @@ renderHeader('Catálogo de Platillos y Recetas', 'dishes');
                 </span>
               </td>
               <td>
-                <?php $rec = getRecipeForDish((int)$d['id_platillo']); ?>
+                <?php $ingCount = $recipeCounts[(int)$d['id_platillo']] ?? 0; ?>
                 <a href="dishes.php?dish_id=<?= (int)$d['id_platillo'] ?>" class="btn btn--outline btn--sm">
                   <?= renderIcon('orders') ?>
-                  <span><?= count($rec) ?> ingredientes</span>
+                  <span><?= $ingCount ?> ingredientes</span>
                 </a>
               </td>
               <td>
@@ -124,8 +127,14 @@ renderHeader('Catálogo de Platillos y Recetas', 'dishes');
 
 <?php if ($activeDishId): ?>
   <?php
-    $selectedDish  = getDishById($activeDishId);
-    $currentRecipe = getRecipeForDish($activeDishId);
+    $selectedDish = null;
+    foreach ($allDishes as $dishItem) {
+        if ((int)$dishItem['id_platillo'] === $activeDishId) {
+            $selectedDish = $dishItem;
+            break;
+        }
+    }
+    $currentRecipe = $selectedDish ? getRecipeForDish($activeDishId) : [];
   ?>
   <?php if ($selectedDish): ?>
     <div class="card">

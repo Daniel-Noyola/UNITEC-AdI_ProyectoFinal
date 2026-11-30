@@ -1,7 +1,8 @@
 <?php
 require_once __DIR__ . '/../../helpers/auth.php';
 require_once __DIR__ . '/../../helpers/funciones.php';
-require_once __DIR__ . '/../../db/usuarios/acciones.php';
+require_once __DIR__ . '/../../db/usuarios/consultas.php';
+require_once __DIR__ . '/../../db/usuarios/auth.php';
 
 if (isLoggedIn()) {
     header('Location: ' . (isAdmin() ? '../dashboard/dashboard.php' : '../menu/menu.php'));
@@ -38,8 +39,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    registerUser($name, $email, $password, $phone, 'cliente');
-    authenticateUser($email, $password);
+    $newUserId = registerUser($name, $email, $password, $phone, 'cliente');
+    startUserSession([
+        'id_usuario' => $newUserId,
+        'nombre'     => $name,
+        'correo'     => strtolower($email),
+        'telefono'   => $phone !== '' ? $phone : null,
+        'rol'        => 'cliente',
+    ]);
     setFlash('success', '¡Cuenta creada con éxito! Ahora puedes realizar tus pedidos.');
     header('Location: ../menu/menu.php');
     exit;

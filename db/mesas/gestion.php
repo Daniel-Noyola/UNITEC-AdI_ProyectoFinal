@@ -1,21 +1,6 @@
 <?php
 
-require_once __DIR__ . '/../conexion.php';
-
-function getTables(): array
-{
-    $pdo = getDbConnection();
-    $stmt = $pdo->query('SELECT * FROM mesas ORDER BY numero_mesa ASC');
-    return $stmt->fetchAll();
-}
-
-function getTableById(int $tableId): ?array
-{
-    $pdo = getDbConnection();
-    $stmt = $pdo->prepare('SELECT * FROM mesas WHERE id_mesa = ? LIMIT 1');
-    $stmt->execute([$tableId]);
-    return $stmt->fetch() ?: null;
-}
+require_once __DIR__ . '/consultas.php';
 
 function saveTable(?int $id, int $number, int $capacity, string $status): bool
 {
@@ -47,9 +32,7 @@ function toggleTableStatus(int $tableId): bool
     return $stmt->execute([$newStatus, $tableId]);
 }
 
-/**
- * Actualiza el estado de la mesa según si aún tiene pedidos activos.
- */
+// Actualiza la ocupación solo si la mesa no está desactivada
 function syncTableOccupancy(PDO $pdo, int $tableId): void
 {
     $stmt = $pdo->prepare(
@@ -59,13 +42,7 @@ function syncTableOccupancy(PDO $pdo, int $tableId): void
     $stmt->execute([$tableId]);
     $activeOrders = (int)$stmt->fetchColumn();
 
-    $tableStmt = $pdo->prepare('SELECT estado FROM mesas WHERE id_mesa = ?');
-    $tableStmt->execute([$tableId]);
-    $currentStatus = $tableStmt->fetchColumn();
-
-    if ($currentStatus !== 'inactiva') {
-        $newStatus = ($activeOrders > 0) ? 'ocupada' : 'disponible';
-        $upd = $pdo->prepare('UPDATE mesas SET estado = ? WHERE id_mesa = ?');
-        $upd->execute([$newStatus, $tableId]);
-    }
+    $newStatus = ($activeOrders > 0) ? 'ocupada' : 'disponible';
+    $upd = $pdo->prepare("UPDATE mesas SET estado = ? WHERE id_mesa = ? AND estado != 'inactiva'");
+    $upd->execute([$newStatus, $tableId]);
 }

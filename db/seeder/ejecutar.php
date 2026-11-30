@@ -1,13 +1,7 @@
 <?php
-/**
- * Operaciones para restablecer los datos y ejecutar el seeder independiente.
- */
 
 require_once __DIR__ . '/../conexion.php';
 
-/**
- * Lee las sentencias SQL ejecutables de docs/seeder.sql ignorando comentarios.
- */
 function loadSeederStatements(string $seederPath): array
 {
     if (!is_file($seederPath)) {
@@ -19,16 +13,14 @@ function loadSeederStatements(string $seederPath): array
         throw new RuntimeException('No se pudo leer el archivo docs/seeder.sql.');
     }
 
-    // Eliminar comentarios de línea SQL (-- ...) antes de dividir por punto y coma
+    // Quitar comentarios SQL de línea antes de separar por punto y coma
     $lines = preg_split('/\r\n|\r|\n/', $content);
     $cleanLines = array_filter($lines, static function (string $line): bool {
         $trimmed = ltrim($line);
         return $trimmed !== '' && strpos($trimmed, '--') !== 0;
     });
 
-    $sql = implode("\n", $cleanLines);
-    $rawStatements = explode(';', $sql);
-
+    $rawStatements = explode(';', implode("\n", $cleanLines));
     $statements = [];
     foreach ($rawStatements as $stmt) {
         $trimmed = trim($stmt);
@@ -44,9 +36,6 @@ function loadSeederStatements(string $seederPath): array
     return $statements;
 }
 
-/**
- * Borra el contenido de la base de datos (conservando al admin actual) y carga el seeder.
- */
 function resetDatabaseAndRunSeeder(int $preserveUserId): void
 {
     $statements = loadSeederStatements(__DIR__ . '/../../docs/seeder.sql');
@@ -54,7 +43,7 @@ function resetDatabaseAndRunSeeder(int $preserveUserId): void
     $pdo->beginTransaction();
 
     try {
-        // Eliminar en orden dependiente para respetar todas las llaves foráneas
+        // Orden dependiente para respetar llaves foráneas
         $tablesToClear = [
             'detalle_pedido',
             'pedidos',
@@ -68,7 +57,7 @@ function resetDatabaseAndRunSeeder(int $preserveUserId): void
             $pdo->exec("DELETE FROM `$table`");
         }
 
-        // Conservar al administrador en sesión para mantener integridad referencial y acceso
+        // Conservar al administrador en sesión
         $stmtUsers = $pdo->prepare('DELETE FROM `usuarios` WHERE `id_usuario` != ?');
         $stmtUsers->execute([$preserveUserId]);
 

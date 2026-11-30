@@ -2,9 +2,9 @@
 require_once __DIR__ . '/../../helpers/auth.php';
 require_once __DIR__ . '/../../helpers/funciones.php';
 require_once __DIR__ . '/../../helpers/layout.php';
-require_once __DIR__ . '/../../db/platillos/acciones.php';
-require_once __DIR__ . '/../../db/mesas/acciones.php';
-require_once __DIR__ . '/../../db/pedidos/acciones.php';
+require_once __DIR__ . '/../../db/platillos/consultas.php';
+require_once __DIR__ . '/../../db/mesas/consultas.php';
+require_once __DIR__ . '/../../db/pedidos/crear.php';
 
 requireLogin();
 

@@ -1,16 +1,14 @@
 <?php
-/**
- * Operaciones de base de datos para la entidad Usuarios.
- */
 
-require_once __DIR__ . '/../conexion.php';
+require_once __DIR__ . '/consultas.php';
 
-function emailExists(string $email): bool
+function startUserSession(array $user): void
 {
-    $pdo = getDbConnection();
-    $stmt = $pdo->prepare('SELECT id_usuario FROM usuarios WHERE correo = ? LIMIT 1');
-    $stmt->execute([strtolower(trim($email))]);
-    return (bool)$stmt->fetch();
+    if (!headers_sent()) {
+        session_regenerate_id(true);
+    }
+    unset($user['contrasena_hash']);
+    $_SESSION['user'] = $user;
 }
 
 function registerUser(string $name, string $email, string $password, ?string $phone, string $role = 'cliente'): int
@@ -36,17 +34,10 @@ function registerUser(string $name, string $email, string $password, ?string $ph
 
 function authenticateUser(string $email, string $password): ?array
 {
-    $pdo = getDbConnection();
-    $stmt = $pdo->prepare('SELECT * FROM usuarios WHERE correo = ? LIMIT 1');
-    $stmt->execute([strtolower(trim($email))]);
-    $user = $stmt->fetch();
+    $user = getUserByEmail($email);
 
     if ($user && password_verify($password, $user['contrasena_hash'])) {
-        if (!headers_sent()) {
-            session_regenerate_id(true);
-        }
-        unset($user['contrasena_hash']);
-        $_SESSION['user'] = $user;
+        startUserSession($user);
         return $user;
     }
 

@@ -2,13 +2,15 @@
 require_once __DIR__ . '/../../helpers/auth.php';
 require_once __DIR__ . '/../../helpers/funciones.php';
 require_once __DIR__ . '/../../helpers/layout.php';
-require_once __DIR__ . '/../../db/reportes/acciones.php';
+require_once __DIR__ . '/../../db/reportes/ventas.php';
+require_once __DIR__ . '/../../db/reportes/operacion.php';
 
 requireAdmin();
 
-$tabReport = $_GET['tab'] ?? '1';
-$repFrom   = $_GET['from'] ?? null;
-$repTo     = $_GET['to'] ?? null;
+$tabReport     = $_GET['tab'] ?? '1';
+$repFrom       = $_GET['from'] ?? null;
+$repTo         = $_GET['to'] ?? null;
+$reportScripts = '';
 
 /**
  * Renderiza una fila de tarjetas de resumen en Flexbox para cualquier reporte.
@@ -80,158 +82,417 @@ renderHeader('Reportes del Restaurante', 'reports');
             $bestDayLabel = date('d/m/Y', strtotime($r['periodo']));
         }
     }
-    $avgTicketAll = $sumOrders > 0 ? ($sumSales / $sumOrders) : 0.0;
+    $daysCount     = count($salesData);
+    $avgTicketAll  = $sumOrders > 0 ? ($sumSales / $sumOrders) : 0.0;
+    $avgDailySales = $daysCount > 0 ? ($sumSales / $daysCount) : 0.0;
+
+    $chronologicalSales = array_reverse($salesData);
+    $salesChartPayload = [
+        'labels'    => [],
+        'sales'     => [],
+        'avgTicket' => [],
+        'orders'    => [],
+    ];
+    foreach ($chronologicalSales as $row) {
+        $salesChartPayload['labels'][]    = date('d/m/Y', strtotime((string)$row['periodo']));
+        $salesChartPayload['sales'][]     = round((float)$row['total_ventas'], 2);
+        $salesChartPayload['avgTicket'][] = round((float)$row['ticket_promedio'], 2);
+        $salesChartPayload['orders'][]    = (int)$row['total_pedidos'];
+    }
 
     renderReportSummary([
-        ['label' => 'Venta Total del Periodo', 'value' => '$' . number_format($sumSales, 2), 'sub' => count($salesData) . ' días con ventas', 'tone' => 'accent'],
-        ['label' => 'Pedidos Pagados', 'value' => (string)$sumOrders, 'sub' => 'Ticket promedio: $' . number_format($avgTicketAll, 2), 'tone' => 'info'],
+        ['label' => 'Venta Total del Periodo', 'value' => '$' . number_format($sumSales, 2), 'sub' => $daysCount . ' días con ventas', 'tone' => 'accent'],
+        ['label' => 'Pedidos Pagados', 'value' => (string)$sumOrders, 'sub' => 'Prom. diario: $' . number_format($avgDailySales, 2), 'tone' => 'info'],
+        ['label' => 'Ticket Promedio', 'value' => '$' . number_format($avgTicketAll, 2), 'sub' => 'Promedio por cuenta pagada', 'tone' => 'neutral'],
         ['label' => 'Día con Mayor Venta', 'value' => $bestDayLabel, 'sub' => $maxDaySales > 0 ? '$' . number_format($maxDaySales, 2) . ' recaudados' : 'Sin registros', 'tone' => 'success'],
     ]);
   ?>
-  <div class="card">
+  <div class="card chart-card">
     <div class="card__header">
       <div>
         <h2 class="card__title">Reporte 1: Ventas por Periodo (Pedidos Pagados)</h2>
-        <span class="card__subtitle">Desglose diario con participación relativa respecto al día pico</span>
+        <span class="card__subtitle">Evolución diaria de venta total, ticket promedio y pedidos pagados</span>
       </div>
     </div>
     <div class="card__body">
-      <div class="table-responsive">
-        <table class="data-table data-table--orders">
-          <thead>
-            <tr>
-              <th>Fecha / Periodo</th>
-              <th class="num-cell">Pedidos Pagados</th>
-              <th class="num-cell">Ticket Promedio</th>
-              <th>Participación</th>
-              <th class="num-cell">Venta Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            <?php if (empty($salesData)): ?>
-              <tr><td colspan="5">No hay ventas registradas en el periodo.</td></tr>
-            <?php else: ?>
-              <?php foreach ($salesData as $row): ?>
-                <?php
-                  $dayTotal = (float)$row['total_ventas'];
-                  $pct = $maxDaySales > 0 ? min(100, round(($dayTotal / $maxDaySales) * 100)) : 0;
-                ?>
-                <tr>
-                  <td><strong><?= e(date('d/m/Y', strtotime($row['periodo']))) ?></strong></td>
-                  <td class="num-cell"><?= (int)$row['total_pedidos'] ?> pedidos</td>
-                  <td class="num-cell">$<?= number_format((float)$row['ticket_promedio'], 2) ?></td>
-                  <td>
-                    <div class="report-bar">
-                      <div class="report-bar__track"><div class="report-bar__fill" style="width: <?= $pct ?>%;"></div></div>
-                      <span class="report-bar__label"><?= $pct ?>%</span>
-                    </div>
-                  </td>
-                  <td class="num-cell"><strong>$<?= number_format($dayTotal, 2) ?></strong></td>
-                </tr>
-              <?php endforeach; ?>
-            <?php endif; ?>
-          </tbody>
-          <?php if (!empty($salesData)): ?>
-            <tfoot>
-              <tr class="order-detail-total-row">
-                <td><strong>Totales del Periodo</strong></td>
-                <td class="num-cell"><strong><?= $sumOrders ?> pedidos</strong></td>
-                <td class="num-cell"><strong>$<?= number_format($avgTicketAll, 2) ?></strong></td>
-                <td></td>
-                <td class="num-cell"><strong class="order-detail-total-row__amount">$<?= number_format($sumSales, 2) ?></strong></td>
-              </tr>
-            </tfoot>
-          <?php endif; ?>
-        </table>
-      </div>
+      <div id="reportSalesChart" class="chart-card__canvas"></div>
     </div>
   </div>
+  <?php
+    $salesChartJson = json_encode(
+        $salesChartPayload,
+        JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE
+    );
+    ob_start();
+  ?>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const salesData = <?= $salesChartJson ?>;
+      const container = document.querySelector('#reportSalesChart');
+      if (!container) return;
+
+      const showEmpty = (msg) => {
+        container.innerHTML = '';
+        const box = document.createElement('div');
+        box.className = 'chart-empty';
+        box.textContent = msg;
+        container.appendChild(box);
+      };
+
+      if (typeof ApexCharts === 'undefined') {
+        showEmpty('No se pudo cargar ApexCharts desde el CDN.');
+        return;
+      }
+
+      if (!salesData.labels || salesData.labels.length === 0) {
+        showEmpty('No hay ventas registradas en el periodo.');
+        return;
+      }
+
+      const formatCurrency = (val) => '$' + Number(val || 0).toLocaleString('es-MX', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+
+      const maxMoney = Math.ceil(Math.max(...salesData.sales, ...salesData.avgTicket, 100) * 1.15);
+
+      new ApexCharts(container, {
+        chart: {
+          type: 'line',
+          height: 360,
+          fontFamily: "'Segoe UI', system-ui, -apple-system, sans-serif",
+          toolbar: { show: false },
+          zoom: { enabled: false },
+        },
+        series: [
+          { name: 'Venta Total ($)', type: 'column', data: salesData.sales },
+          { name: 'Ticket Promedio ($)', type: 'line', data: salesData.avgTicket },
+          { name: 'Pedidos Pagados', type: 'line', data: salesData.orders },
+        ],
+        colors: ['#F97316', '#10B981', '#0284C7'],
+        stroke: {
+          width: [0, 2.5, 3],
+          curve: 'smooth',
+          dashArray: [0, 5, 0],
+        },
+        plotOptions: {
+          bar: { borderRadius: 6, columnWidth: '50%' },
+        },
+        dataLabels: { enabled: false },
+        labels: salesData.labels,
+        xaxis: {
+          labels: { style: { colors: '#64748B', fontSize: '12px' } },
+          axisBorder: { color: '#E2E8F0' },
+        },
+        yaxis: [
+          {
+            seriesName: 'Venta Total ($)',
+            min: 0,
+            max: maxMoney,
+            title: { text: 'Monto ($)', style: { color: '#64748B', fontWeight: 600 } },
+            labels: {
+              style: { colors: '#64748B' },
+              formatter: (val) => '$' + Math.round(val).toLocaleString('es-MX'),
+            },
+          },
+          {
+            seriesName: 'Venta Total ($)',
+            min: 0,
+            max: maxMoney,
+            show: false,
+          },
+          {
+            seriesName: 'Pedidos Pagados',
+            min: 0,
+            opposite: true,
+            title: { text: 'Pedidos Pagados', style: { color: '#64748B', fontWeight: 600 } },
+            labels: {
+              style: { colors: '#64748B' },
+              formatter: (val) => Math.round(val),
+            },
+          },
+        ],
+        grid: { borderColor: '#E2E8F0', strokeDashArray: 4 },
+        legend: { position: 'top', horizontalAlign: 'right' },
+        tooltip: {
+          shared: true,
+          intersect: false,
+          y: [
+            { formatter: (val) => formatCurrency(val) },
+            { formatter: (val) => formatCurrency(val) },
+            { formatter: (val) => Math.round(val || 0) + ' pedidos' },
+          ],
+        },
+      }).render();
+    });
+  </script>
+  <?php
+    $reportScripts = ob_get_clean();
+  ?>
 
 <?php elseif ($tabReport === '2'): ?>
   <?php
     $topDishes = getReportTopDishes($repFrom, $repTo);
     $totalUnits = 0;
     $totalDishRevenue = 0.0;
-    $maxUnits = 0;
+    $leaderByRevenue = null;
+    $categoryTotals = [];
+
     foreach ($topDishes as $td) {
-        $u = (int)$td['unidades_vendidas'];
+        $u   = (int)$td['unidades_vendidas'];
+        $imp = (float)$td['importe_total'];
+        $cat = (string)$td['categoria'];
+
         $totalUnits += $u;
-        $totalDishRevenue += (float)$td['importe_total'];
-        if ($u > $maxUnits) {
-            $maxUnits = $u;
+        $totalDishRevenue += $imp;
+        $categoryTotals[$cat] = ($categoryTotals[$cat] ?? 0.0) + $imp;
+
+        if ($leaderByRevenue === null || $imp > (float)$leaderByRevenue['importe_total']) {
+            $leaderByRevenue = $td;
         }
     }
-    $leaderDish = $topDishes[0] ?? null;
+
+    $dishesCount   = count($topDishes);
+    $leaderByUnits = $topDishes[0] ?? null;
+
+    $topCategory = '';
+    if (!empty($categoryTotals)) {
+        arsort($categoryTotals);
+        $topCategory = (string)array_key_first($categoryTotals);
+    }
+
+    $sortedByRevenue = $topDishes;
+    usort($sortedByRevenue, static function (array $a, array $b): int {
+        $revCmp = (float)$b['importe_total'] <=> (float)$a['importe_total'];
+        return $revCmp !== 0 ? $revCmp : ((int)$b['unidades_vendidas'] <=> (int)$a['unidades_vendidas']);
+    });
+
+    $packDishSeries = static function (array $rows): array {
+        $series = [
+            'labels'     => [],
+            'units'      => [],
+            'revenue'    => [],
+            'categories' => [],
+            'prices'     => [],
+        ];
+        foreach ($rows as $row) {
+            $series['labels'][]     = (string)$row['nombre'];
+            $series['units'][]      = (int)$row['unidades_vendidas'];
+            $series['revenue'][]    = round((float)$row['importe_total'], 2);
+            $series['categories'][] = (string)$row['categoria'];
+            $series['prices'][]     = round((float)$row['precio'], 2);
+        }
+        return $series;
+    };
+
+    $dishesChartPayload = [
+        'by_units'   => $packDishSeries($topDishes),
+        'by_revenue' => $packDishSeries($sortedByRevenue),
+    ];
 
     renderReportSummary([
-        ['label' => 'Platillo Líder', 'value' => $leaderDish ? $leaderDish['nombre'] : 'N/D', 'sub' => $leaderDish ? (int)$leaderDish['unidades_vendidas'] . ' unidades vendidas' : 'Sin ventas', 'tone' => 'accent'],
-        ['label' => 'Unidades Vendidas', 'value' => $totalUnits . ' pzas', 'sub' => count($topDishes) . ' platillos distintos', 'tone' => 'info'],
-        ['label' => 'Importe Acumulado', 'value' => '$' . number_format($totalDishRevenue, 2), 'sub' => 'En pedidos pagados', 'tone' => 'success'],
+        [
+            'label' => 'Más Pedido (Volumen)',
+            'value' => $leaderByUnits ? $leaderByUnits['nombre'] : 'N/D',
+            'sub'   => $leaderByUnits ? (int)$leaderByUnits['unidades_vendidas'] . ' unidades · $' . number_format((float)$leaderByUnits['importe_total'], 2) : 'Sin ventas',
+            'tone'  => 'accent',
+        ],
+        [
+            'label' => 'Mayor Facturación',
+            'value' => $leaderByRevenue ? $leaderByRevenue['nombre'] : 'N/D',
+            'sub'   => $leaderByRevenue ? '$' . number_format((float)$leaderByRevenue['importe_total'], 2) . ' · ' . (int)$leaderByRevenue['unidades_vendidas'] . ' uds.' : 'Sin ventas',
+            'tone'  => 'success',
+        ],
+        [
+            'label' => 'Total de Unidades',
+            'value' => $totalUnits . ' pzas',
+            'sub'   => $dishesCount . ' platillos vendidos',
+            'tone'  => 'info',
+        ],
+        [
+            'label' => 'Importe Acumulado',
+            'value' => '$' . number_format($totalDishRevenue, 2),
+            'sub'   => $topCategory !== '' ? 'Categoría líder: ' . $topCategory : 'Sin registros',
+            'tone'  => 'accent',
+        ],
     ]);
   ?>
-  <div class="card">
+  <div class="card chart-card">
     <div class="card__header">
       <div>
         <h2 class="card__title">Reporte 2: Platillos Más Vendidos (Unidades e Importe)</h2>
-        <span class="card__subtitle">Ranking de demanda por volumen e ingreso generado</span>
+        <span class="card__subtitle">Comparativa completa por unidades vendidas e importe generado</span>
+      </div>
+      <div class="chart-toggle" role="group" aria-label="Modo de visualización de platillos">
+        <button type="button" class="chart-toggle__btn chart-toggle__btn--active" data-report-dishes-mode="units">Unidades</button>
+        <button type="button" class="chart-toggle__btn" data-report-dishes-mode="revenue">Importe ($)</button>
       </div>
     </div>
     <div class="card__body">
-      <div class="table-responsive">
-        <table class="data-table data-table--orders">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Platillo</th>
-              <th>Categoría</th>
-              <th class="num-cell">Precio Base</th>
-              <th class="num-cell">Unidades</th>
-              <th>Demanda Relativa</th>
-              <th class="num-cell">Importe</th>
-            </tr>
-          </thead>
-          <tbody>
-            <?php if (empty($topDishes)): ?>
-              <tr><td colspan="7">No se encontraron platillos vendidos en pedidos pagados.</td></tr>
-            <?php else: ?>
-              <?php foreach ($topDishes as $idx => $td): ?>
-                <?php
-                  $u = (int)$td['unidades_vendidas'];
-                  $pct = $maxUnits > 0 ? min(100, round(($u / $maxUnits) * 100)) : 0;
-                ?>
-                <tr>
-                  <td><span class="folio-pill">#<?= $idx + 1 ?></span></td>
-                  <td><strong><?= e($td['nombre']) ?></strong></td>
-                  <td><span class="badge badge--info"><?= e($td['categoria']) ?></span></td>
-                  <td class="num-cell">$<?= number_format((float)$td['precio'], 2) ?></td>
-                  <td class="num-cell"><strong><?= $u ?></strong> pzas</td>
-                  <td>
-                    <div class="report-bar">
-                      <div class="report-bar__track"><div class="report-bar__fill report-bar__fill--info" style="width: <?= $pct ?>%;"></div></div>
-                      <span class="report-bar__label"><?= $pct ?>%</span>
-                    </div>
-                  </td>
-                  <td class="num-cell"><strong>$<?= number_format((float)$td['importe_total'], 2) ?></strong></td>
-                </tr>
-              <?php endforeach; ?>
-            <?php endif; ?>
-          </tbody>
-        </table>
+      <div id="reportTopDishesChart" class="chart-card__canvas"></div>
+      <div class="report-totals-bar">
+        <div class="report-totals-bar__item">
+          <span class="report-totals-bar__label">Platillos Vendidos</span>
+          <span class="report-totals-bar__value"><?= $dishesCount ?> distintos</span>
+        </div>
+        <div class="report-totals-bar__item">
+          <span class="report-totals-bar__label">Total de Unidades</span>
+          <span class="report-totals-bar__value"><?= $totalUnits ?> pzas</span>
+        </div>
+        <div class="report-totals-bar__item">
+          <span class="report-totals-bar__label">Importe Acumulado</span>
+          <span class="report-totals-bar__value report-totals-bar__value--accent">$<?= number_format($totalDishRevenue, 2) ?></span>
+        </div>
+        <div class="report-totals-bar__item">
+          <span class="report-totals-bar__label">Categoría Líder</span>
+          <span class="report-totals-bar__value"><?= e($topCategory !== '' ? $topCategory : 'N/D') ?></span>
+        </div>
       </div>
     </div>
   </div>
+  <?php
+    $dishesChartJson = json_encode(
+        $dishesChartPayload,
+        JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE
+    );
+    ob_start();
+  ?>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const dishesPayload = <?= $dishesChartJson ?>;
+      const container = document.querySelector('#reportTopDishesChart');
+      const toggleBtns = document.querySelectorAll('[data-report-dishes-mode]');
+      if (!container) return;
+
+      const showEmpty = (msg) => {
+        container.innerHTML = '';
+        const box = document.createElement('div');
+        box.className = 'chart-empty';
+        box.textContent = msg;
+        container.appendChild(box);
+      };
+
+      if (typeof ApexCharts === 'undefined') {
+        showEmpty('No se pudo cargar ApexCharts desde el CDN.');
+        toggleBtns.forEach((btn) => { btn.disabled = true; });
+        return;
+      }
+
+      const escapeHtml = (str) => String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+      const formatCurrency = (val) => '$' + Number(val || 0).toLocaleString('es-MX', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+
+      const getModeConfig = (mode) => {
+        const isRevenue = mode === 'revenue';
+        const dataset = isRevenue ? (dishesPayload.by_revenue || {}) : (dishesPayload.by_units || {});
+        return {
+          dataset,
+          isRevenue,
+          seriesName: isRevenue ? 'Importe ($)' : 'Unidades Vendidas',
+          seriesData: isRevenue ? (dataset.revenue || []) : (dataset.units || []),
+          color: isRevenue ? '#F97316' : '#0284C7',
+        };
+      };
+
+      const initial = getModeConfig('units');
+      if (!initial.dataset.labels || initial.dataset.labels.length === 0) {
+        showEmpty('No se encontraron platillos vendidos en pedidos pagados.');
+        toggleBtns.forEach((btn) => { btn.disabled = true; });
+        return;
+      }
+
+      let currentMode = 'units';
+      const chartHeight = Math.max(360, initial.dataset.labels.length * 38);
+
+      const dishesChart = new ApexCharts(container, {
+        chart: {
+          type: 'bar',
+          height: chartHeight,
+          fontFamily: "'Segoe UI', system-ui, -apple-system, sans-serif",
+          toolbar: { show: false },
+        },
+        series: [{ name: initial.seriesName, data: initial.seriesData }],
+        colors: [initial.color],
+        plotOptions: {
+          bar: { horizontal: true, borderRadius: 5, barHeight: '64%' },
+        },
+        dataLabels: {
+          enabled: true,
+          style: { fontSize: '11px', colors: ['#FFFFFF'] },
+          formatter: (val) => currentMode === 'revenue'
+            ? '$' + Math.round(val).toLocaleString('es-MX')
+            : `${Math.round(val)} uds.`,
+        },
+        xaxis: {
+          categories: initial.dataset.labels,
+          labels: {
+            style: { colors: '#64748B' },
+            formatter: (val) => currentMode === 'revenue'
+              ? '$' + Math.round(val).toLocaleString('es-MX')
+              : Math.round(val),
+          },
+        },
+        yaxis: {
+          labels: { style: { colors: '#1E293B', fontSize: '12px' }, maxWidth: 210 },
+        },
+        grid: { borderColor: '#E2E8F0', strokeDashArray: 4 },
+        tooltip: {
+          custom: ({ dataPointIndex }) => {
+            const ds = getModeConfig(currentMode).dataset;
+            const name = escapeHtml(ds.labels[dataPointIndex] || '');
+            const cat = escapeHtml(ds.categories[dataPointIndex] || '');
+            const price = formatCurrency(ds.prices[dataPointIndex] || 0);
+            const units = ds.units[dataPointIndex] || 0;
+            const rev = formatCurrency(ds.revenue[dataPointIndex] || 0);
+            return `<div style="padding:8px 10px;font-size:12px;">
+              <strong>${name}</strong><br>
+              Categoría: <b>${cat}</b><br>
+              Precio base: <b>${price}</b><br>
+              Unidades vendidas: <b>${units} pzas</b><br>
+              Importe total: <b>${rev}</b>
+            </div>`;
+          },
+        },
+      });
+      dishesChart.render();
+
+      toggleBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextMode = btn.getAttribute('data-report-dishes-mode');
+          if (!nextMode || nextMode === currentMode) return;
+          currentMode = nextMode;
+
+          toggleBtns.forEach((b) => b.classList.toggle('chart-toggle__btn--active', b === btn));
+          const cfg = getModeConfig(currentMode);
+          dishesChart.updateOptions({
+            colors: [cfg.color],
+            xaxis: { categories: cfg.dataset.labels || [] },
+            series: [{ name: cfg.seriesName, data: cfg.seriesData }],
+          });
+        });
+      });
+    });
+  </script>
+  <?php
+    $reportScripts = ob_get_clean();
+  ?>
 
 <?php elseif ($tabReport === '3'): ?>
   <?php
     $topClients = getReportTopClients($repFrom, $repTo);
     $totalClientSpent = 0.0;
-    $maxClientSpent = 0.0;
     foreach ($topClients as $tc) {
-        $g = (float)$tc['total_gastado'];
-        $totalClientSpent += $g;
-        if ($g > $maxClientSpent) {
-            $maxClientSpent = $g;
-        }
+        $totalClientSpent += (float)$tc['total_gastado'];
     }
     $topClient = $topClients[0] ?? null;
 
@@ -245,7 +506,7 @@ renderHeader('Reportes del Restaurante', 'reports');
     <div class="card__header">
       <div>
         <h2 class="card__title">Reporte 3: Clientes con Más Compras y Gasto Acumulado</h2>
-        <span class="card__subtitle">Frecuencia de visita, contacto y aporte al ingreso</span>
+        <span class="card__subtitle">Frecuencia de visita, contacto y gasto total</span>
       </div>
     </div>
     <div class="card__body">
@@ -256,18 +517,16 @@ renderHeader('Reportes del Restaurante', 'reports');
               <th>Cliente y Contacto</th>
               <th class="num-cell">Pedidos</th>
               <th>Última Compra</th>
-              <th>Aporte Relativo</th>
               <th class="num-cell">Gasto Acumulado</th>
             </tr>
           </thead>
           <tbody>
             <?php if (empty($topClients)): ?>
-              <tr><td colspan="5">No se encontraron clientes con pedidos pagados.</td></tr>
+              <tr><td colspan="4">No se encontraron clientes con pedidos pagados.</td></tr>
             <?php else: ?>
               <?php foreach ($topClients as $tc): ?>
                 <?php
                   $g = (float)$tc['total_gastado'];
-                  $pct = $maxClientSpent > 0 ? min(100, round(($g / $maxClientSpent) * 100)) : 0;
                   $lastBuy = !empty($tc['ultima_compra']) ? date('d/m/Y · H:i', strtotime($tc['ultima_compra'])) : 'N/D';
                 ?>
                 <tr>
@@ -279,12 +538,6 @@ renderHeader('Reportes del Restaurante', 'reports');
                   </td>
                   <td class="num-cell"><strong><?= (int)$tc['total_pedidos'] ?></strong></td>
                   <td class="cell-stack__sub"><?= e($lastBuy) ?></td>
-                  <td>
-                    <div class="report-bar">
-                      <div class="report-bar__track"><div class="report-bar__fill report-bar__fill--success" style="width: <?= $pct ?>%;"></div></div>
-                      <span class="report-bar__label"><?= $pct ?>%</span>
-                    </div>
-                  </td>
                   <td class="num-cell"><strong>$<?= number_format($g, 2) ?></strong></td>
                 </tr>
               <?php endforeach; ?>
@@ -456,4 +709,4 @@ renderHeader('Reportes del Restaurante', 'reports');
   </div>
 <?php endif; ?>
 
-<?php renderFooter(); ?>
+<?php renderFooter($reportScripts); ?>
