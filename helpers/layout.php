@@ -32,7 +32,7 @@ function renderHeader(string $pageTitle, string $activePage): void
         <?php if ($isAdminUser): ?>
           <a href="../dashboard/dashboard.php" class="sidebar__link <?= $activePage === 'dashboard' ? 'sidebar__link--active' : '' ?>">
             <span class="sidebar__link-icon"><?= renderIcon('dashboard') ?></span>
-            <span>Dashboard KPI</span>
+            <span>Dashboard</span>
           </a>
         <?php endif; ?>
 
@@ -120,7 +120,7 @@ function renderHeader(string $pageTitle, string $activePage): void
     <?php
 }
 
-function renderFooter(): void
+function renderFooter(string $extraScripts = ''): void
 {
     ?>
       </main>
@@ -171,6 +171,9 @@ function renderFooter(): void
       });
     });
   </script>
+  <?php if ($extraScripts !== ''): ?>
+    <?= $extraScripts ?>
+  <?php endif; ?>
 </body>
 </html>
     <?php

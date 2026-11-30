@@ -1704,6 +1704,24 @@ a {
   color: var(--color-primary);
 }
 
+.kpi-card--warning {
+  background: radial-gradient(circle at top right, rgba(245, 158, 11, 0.11), transparent 58%), var(--color-card-bg);
+}
+
+.kpi-card--warning .kpi-card__icon {
+  background-color: rgba(245, 158, 11, 0.14);
+  color: var(--color-warning);
+}
+
+.kpi-card--danger {
+  background: radial-gradient(circle at top right, rgba(239, 68, 68, 0.11), transparent 58%), var(--color-card-bg);
+}
+
+.kpi-card--danger .kpi-card__icon {
+  background-color: rgba(239, 68, 68, 0.14);
+  color: var(--color-danger);
+}
+
 .kpi-card__top {
   display: flex;
   align-items: center;
@@ -1753,8 +1771,190 @@ a {
   border-radius: 999px;
 }
 
+.kpi-card__pill--up {
+  background-color: rgba(16, 185, 129, 0.18);
+  color: #34D399;
+}
+
+.kpi-card__pill--down {
+  background-color: rgba(239, 68, 68, 0.2);
+  color: #FCA5A5;
+}
+
+.kpi-card__pill--neutral {
+  background-color: rgba(148, 163, 184, 0.2);
+  color: #E2E8F0;
+}
+
 .kpi-card--hero .kpi-card__subtext {
   color: #CBD5E1;
+}
+
+/* Dashboard Gráficas (ApexCharts) */
+.dashboard-charts {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.dashboard-charts__row {
+  display: grid;
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+.dashboard-charts__row--wide {
+  grid-template-columns: 1.65fr 1fr;
+}
+
+.dashboard-charts__row--equal {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.chart-card {
+  border: none;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+}
+
+.chart-card .card__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.85rem;
+}
+
+.chart-card__canvas {
+  min-height: 290px;
+  width: 100%;
+}
+
+.chart-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.chart-toggle__btn {
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.35rem 0.7rem;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.chart-toggle__btn:hover {
+  color: var(--color-primary);
+}
+
+.chart-toggle__btn--active {
+  background-color: var(--color-primary);
+  color: #FFFFFF;
+}
+
+.chart-toggle__btn--active:hover {
+  color: #FFFFFF;
+}
+
+.chart-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.chart-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+}
+
+.chart-meta-pill--success {
+  color: #047857;
+  background-color: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.25);
+}
+
+.chart-meta-pill--warning {
+  color: #B45309;
+  background-color: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.28);
+}
+
+.chart-meta-pill--danger {
+  color: #B91C1C;
+  background-color: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.25);
+}
+
+.chart-empty {
+  min-height: 290px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 1.5rem;
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+  background-color: var(--color-bg);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.report-totals-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 0.9rem 1.15rem;
+}
+
+.report-totals-bar__item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 140px;
+}
+
+.report-totals-bar__label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+}
+
+.report-totals-bar__value {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.report-totals-bar__value--accent {
+  color: var(--color-accent);
 }
 
 /* Dashboard Split Inferior */
@@ -2161,7 +2361,9 @@ a {
 @media (max-width: 1120px) {
 
   .kpi-bento,
-  .dashboard-split {
+  .dashboard-split,
+  .dashboard-charts__row--wide,
+  .dashboard-charts__row--equal {
     grid-template-columns: 1fr;
   }
 }
